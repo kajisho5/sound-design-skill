@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.3.7 - 2026-12-03
+
+- ci(release): push the release commit and tag atomically; count only tags main contains (#35) (ae9811e)
+- test: the licence record is checked against Velisa's shared spec (roadmap step 12) (#34) (e876708)
+- ci: a contract:breaking pull request on 1.x needs the major label (Velisa ADR-031 section 5) (#33) (eaa36ea)
+- ci: release gate leaves contract:* labels out of the count (#32) (15a829e)
+- ci: Velisa's reusable changelog-check/release-guard; dependencies PRs release a patch (D36, D37) (#31) (0d573f5)
+
 ## 0.3.6 - 2026-11-19
 
 - test: the licence-schema validator tells false from 0 (#29) (da31bbf)
