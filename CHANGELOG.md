@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.3.8 - 2026-12-03
+
+- fix: roadmap step 8 measured on real ACE-Step output (not met); keep ACE-Step's cache in the run directory (#36) (34d904f)
+
 ## 0.3.7 - 2026-12-03
 
 - ci(release): push the release commit and tag atomically; count only tags main contains (#35) (ae9811e)
