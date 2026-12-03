@@ -825,3 +825,47 @@ The release commit is pushed with the default token, so no workflow runs on it o
 
 - A version bumped by hand in a pull request is released whatever its labels.
 - A release that would break the tests is not made; the next push retries.
+
+## ADR-024 Roadmap step 8 measured on real ACE-Step 1.5 output: tempo kept, first beat not at 0 s, step stays open
+
+2026-12-03. Follows ADR-012 and ADR-018. No change to the CLI, the contract, any op or the grid.
+
+### Context
+
+ADR-018 showed the measurement path on the test engine, whose clicks sit on the grid by construction. Step 8 stayed open until a real ACE-Step bed was measured. The roadmap's 2026-11-27 status says the weights did not fit the disk then.
+
+### Set-up
+
+- ACE-Step 1.5 at `ca1e85fe9430179831e6bc6be790c332190a3866` (the commit ADR-004 read; still the head on 2026-12-03), installed as `doctor` says: `git clone` and `uv sync` (Python 3.11; it installs torch 2.10.0+cu128, 8.5 GB of `.venv`).
+- Weights: every file of `ACE-Step/Ace-Step1.5`, 10.09 GB. That includes the 1.7B LM (3.71 GB), which ACE-Step requires on disk (ADR-004) and this skill never loads. The 2026-11-27 estimate of about 6.3 GB left it out.
+- `SOUND_DESIGN_ACESTEP_PYTHON` and `SOUND_DESIGN_ACESTEP_CHECKPOINTS` set; `doctor` reported the engine `OK`, `vram` `NO_GPU`.
+- CPU only: 4 cores, 15 GB of RAM. On the CPU ACE-Step runs in float32, and the worker's resident memory reached 13.75 GB after `initialize_service`. The first run was killed by the kernel at VAE decode (`ENGINE_FAILED`, "engine worker exited -9"). With an 8 GB swap file it completed. `ACESTEP_VAE_DECODE_CHUNK_SIZE` does not reach the worker, because `procs.child_env` passes on only `SOUND_DESIGN_*` and a fixed list. It would not have helped: the memory was already used after loading.
+- Command: `sound-design generate-bgm --prompt "upbeat pop, drums, bass, synth" --duration D --bpm B --time-signature T -o pvB.wav --seed S --device cpu --json`, then ffmpeg-skill 4.39.1 `scripts/scenes.py pvB.wav --beats --json` (defaults), compared with `pvB.beats.json` as in the ADR-018 test.
+
+### Measured
+
+| request | bed | time (wall, model load included) | `scenes` tempo | beats written / measured | worst distance | written beats within 20 ms |
+|---|---|---|---|---|---|---|
+| 120 BPM, 4/4, 15 s, seed 9 | 16.00 s, 8 bars | 164 s | 119.99 (confidence 0.452, `usable: false`) | 32 / 32 | 21.8 ms (every beat 20.1-21.8 ms late) | 0 |
+| 90 BPM, 3/4, 20 s, seed 9 | 20.00 s, 10 bars | 129 s | 119.94 (0.397, `usable: false`) | 30 / 40 | 201.8 ms | 0 |
+| 137 BPM, 4/4, 12 s, seed 9 | 12.28 s (plan 12.2628 s), 7 bars | 103 s | 137.23 (0.54, usable) | 28 / 28 | 77.4 ms (every beat 67-77 ms late) | 0 |
+| 120 BPM, 4/4, 15 s, seed 2 | 16.00 s, 8 bars | 110 s | 60.0 (0.308, `usable: false`) | 32 / 16 | 884.9 ms | 0 |
+
+Independent checks made for this ADR, not part of the skill:
+- **Tempo.** Spectral-flux onset strength with an autocorrelation tempo search gives 120.25, 181.0, 137.25 and 60.0 BPM. That is the requested tempo, or twice or half of it, on all four beds. ACE-Step follows `GenerationParams.bpm` with the LM off.
+- **Phase.** The 5 ms rise of the peak envelope near each written beat puts the strong (kick) attacks 20 ms (120, seed 9), 20-40 ms (90), 75 ms (137) and 40-55 ms (120, seed 2) after the written beat. The offset is steady within a bed but differs between beds, so no constant correction exists.
+- **Length.** The 137 BPM bed is 12.28 s, 17 ms longer than its 7 bars (ACE-Step's 25 Hz latent frames, 0.04 s). It passes the duration check (max(0.1 s, 1 %)), but the bed does not end exactly on the bar line.
+
+### Decision
+
+- **Step 8 stays open.** The Done-when is not met on any of the four beds. Where `scenes` finds the tempo (rows 1 and 3), all the measured beats are 20-77 ms late against the written grid, because the grid assumes the first beat at 0 s and the engine does not put it there. Where it does not (rows 2 and 4), the tempo is 4:3 or 1:2 of the real one. With `--beat-range` around the real tempo, rows 2 and 4 get an off-beat phase (first beat 0.521 s and 0.428 s).
+- **The skill does not shift the grid.** A phase estimate in the skill was tried on these beds: an energy rise folded over the requested beat, stdlib-style. It picked an off-beat or a different onset on two of four beds (-228 ms and +131 ms where the kicks are at +20 ms and +75 ms). A grid moved by it would be wrong as often as right, so the grid stays the requested one, `measured: false`. The existing warning already says the engine's adherence is not measured; it stays.
+- **What closing the step needs.**
+  1. A measured first beat, written into the grid: `first_beat` and the beat times. It has to agree with a reference that resolves tempo and phase on real music.
+  2. ffmpeg-skill `scenes --beats` to report the beat-level tempo and the kick phase on such beds. An issue with these numbers was drafted for ffmpeg-skill; this repository does not change ffmpeg-skill.
+- **Memory on the CPU.** The default model needs about 14 GB of RAM in float32 on the CPU. That is more than the "< 4 GB VRAM" GPU figure in ADR-001 suggests. A CPU-only user with 16 GB needs swap. Recorded here; doctor is unchanged.
+
+### Not measured
+
+- GPU runs (no GPU here). The phase offset could depend on the device or the dtype (float32 on the CPU, bfloat16 on CUDA).
+- Seed determinism (ADR-004 follow-up). Every bed above was generated once.
