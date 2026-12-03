@@ -233,6 +233,11 @@ class AceStepEngine(Engine):
 
         # ACE-Step reads its checkpoints from ACESTEP_CHECKPOINTS_DIR first (initialize_service, get_checkpoints_dir).
         os.environ["ACESTEP_CHECKPOINTS_DIR"] = str(ckpt)
+        # AceStepHandler() keeps a timing cache at <project root>/.cache/acestep/progress_estimates.json, the project
+        # root being ACESTEP_PROJECT_ROOT or else the working directory (handler.py, progress.py _get_project_root).
+        # Point it at the private run directory, which is removed after the run, so nothing is left in the caller's
+        # working directory (found on the real engine, ADR-024). The checkpoints still come from ACESTEP_CHECKPOINTS_DIR.
+        os.environ["ACESTEP_PROJECT_ROOT"] = os.path.dirname(os.path.abspath(req.output_path))
         os.environ.pop("ACESTEP_VAE_CHECKPOINT", None)
         downloader = importlib.import_module("acestep.model_downloader")
         attempts = refuse_downloads(downloader)

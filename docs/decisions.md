@@ -828,7 +828,7 @@ The release commit is pushed with the default token, so no workflow runs on it o
 
 ## ADR-024 Roadmap step 8 measured on real ACE-Step 1.5 output: tempo kept, first beat not at 0 s, step stays open
 
-2026-12-03. Follows ADR-012 and ADR-018. No change to the CLI, the contract, any op or the grid.
+2026-12-03. Follows ADR-012 and ADR-018. No change to the CLI, the contract, the options or the grid. One worker fix, below.
 
 ### Context
 
@@ -863,9 +863,10 @@ Independent checks made for this ADR, not part of the skill:
 - **What closing the step needs.**
   1. A measured first beat, written into the grid: `first_beat` and the beat times. It has to agree with a reference that resolves tempo and phase on real music.
   2. ffmpeg-skill `scenes --beats` to report the beat-level tempo and the kick phase on such beds. An issue with these numbers was drafted for ffmpeg-skill; this repository does not change ffmpeg-skill.
+- **ACE-Step's timing cache stays in the run directory.** `AceStepHandler()` saves `.cache/acestep/progress_estimates.json` under `ACESTEP_PROJECT_ROOT`, or else under the working directory (`handler.py`, `progress.py` `_get_project_root`). The first real run left it in the caller's working directory. The worker now sets `ACESTEP_PROJECT_ROOT` to its private run directory before it builds the handler, and that directory is removed after every run. The checkpoints still come from `ACESTEP_CHECKPOINTS_DIR`, which wins over the project root. The fake engine writes the file the same way, and a unit test checks where it lands. Re-run on the real engine from an empty directory: nothing was left there.
 - **Memory on the CPU.** The default model needs about 14 GB of RAM in float32 on the CPU. That is more than the "< 4 GB VRAM" GPU figure in ADR-001 suggests. A CPU-only user with 16 GB needs swap. Recorded here; doctor is unchanged.
 
 ### Not measured
 
 - GPU runs (no GPU here). The phase offset could depend on the device or the dtype (float32 on the CPU, bfloat16 on CUDA).
-- Seed determinism (ADR-004 follow-up). Every bed above was generated once.
+- Seed determinism, beyond one pair (ADR-004 follow-up). The 120 BPM, seed 9 bed was generated twice on the same CPU, in different working directories. Both files have the same SHA-256 (`87ff0e4ecac07c2d...`). Other devices, and repeats of the other beds, were not run; `deterministic` stays `false`.

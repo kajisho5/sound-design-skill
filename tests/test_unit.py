@@ -553,6 +553,15 @@ class AceStepEngineTests(unittest.TestCase):
     def events(self, name):
         return [c for c in self.fake["calls"]() if c["event"] == name]
 
+    def test_acestep_keeps_its_timing_cache_in_the_run_directory_not_the_working_directory(self):
+        """The real AceStepHandler() writes .cache/acestep/progress_estimates.json under ACESTEP_PROJECT_ROOT, else the
+        working directory (ADR-024); the worker points it at the run directory, which is removed after the run."""
+        res = self.run_engine(seed=3)
+        est = self.events("progress_estimates")
+        self.assertEqual(len(est), 1)
+        self.assertEqual(Path(est[0]["path"]).resolve(),
+                         (Path(res.output_path).parent / ".cache" / "acestep" / "progress_estimates.json").resolve())
+
     def test_generates_through_the_verified_api(self):
         res = self.run_engine(seed=7, prompt="calm piano bed, 70 bpm")
         self.assertTrue(os.path.isfile(res.output_path))
