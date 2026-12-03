@@ -216,6 +216,9 @@ class AceStepHandler:
     def __init__(self):
         self.device = "cpu"
         self.sample_rate = 48000
+        # as upstream (handler.py, progress.py _get_project_root): a timing cache under ACESTEP_PROJECT_ROOT or the cwd
+        root = os.path.abspath(os.environ.get("ACESTEP_PROJECT_ROOT") or os.getcwd())
+        self._progress_estimates_path = os.path.join(root, ".cache", "acestep", "progress_estimates.json")
     def initialize_service(self, project_root, config_path, device="auto", use_flash_attention=False, compile_model=False,
                            offload_to_cpu=False, offload_dit_to_cpu=False, quantization=None, prefer_source=None,
                            use_mlx_dit=True, vae_checkpoint=None):
@@ -311,6 +314,12 @@ def _wav(path, seed, seconds, rate=48000, bpm=None):
         w.writeframes(data.tobytes())
 def generate_music(dit_handler, llm_handler, params, config_, save_dir=None, progress=None):
     cfg = config()
+    est = getattr(dit_handler, "_progress_estimates_path", None)
+    if est:            # as upstream, a generation saves its timing record (logged first: generate_music stays last)
+        os.makedirs(os.path.dirname(est), exist_ok=True)
+        with open(est, "w", encoding="utf-8") as fh:
+            fh.write('{"records": []}')
+        log("progress_estimates", path=est)
     log("generate_music", params=asdict(params), config=asdict(config_), llm_handler_is_none=llm_handler is None,
         save_dir=save_dir)
     if cfg.get("mode") == "fail":
